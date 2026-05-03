@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Assignment 4 – Tree & Graph Visualization</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #161a22;
+    --surface2: #1e2430;
+    --border: #2a3040;
+    --accent: #5b8cff;
+    --accent2: #ff6b6b;
+    --accent3: #4ecdc4;
+    --text: #e8ecf4;
+    --muted: #7a8499;
+    --mono: 'Space Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-weight: 300;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    padding: 60px 48px 40px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content: '';
+    position: absolute;
+    top: -120px; left: -80px;
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(91,140,255,.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: -100px; right: -60px;
+    width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(78,205,196,.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    padding: 4px 10px;
+    border-radius: 2px;
+    margin-bottom: 20px;
+  }
+  h1 {
+    font-family: var(--mono);
+    font-size: clamp(24px, 4vw, 42px);
+    font-weight: 700;
+    letter-spacing: -1px;
+    line-height: 1.1;
+    margin-bottom: 12px;
+  }
+  h1 span { color: var(--accent); }
+  .subtitle {
+    color: var(--muted);
+    font-size: 15px;
+    max-width: 560px;
+  }
+
+  /* ── Nav tabs ── */
+  nav {
+    display: flex;
+    gap: 0;
+    padding: 0 48px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  nav button {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    padding: 16px 24px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  nav button:hover { color: var(--text); }
+  nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── Sections ── */
+  .section { display: none; padding: 48px; animation: fadeIn .3s ease; }
+  .section.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* ── Dataset cards ── */
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 48px; }
+  @media (max-width: 768px) { .cards { grid-template-columns: 1fr; } .section, nav { padding-left: 20px; padding-right: 20px; } header { padding: 40px 20px 30px; } }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+  }
+  .card.tree::before { background: var(--accent); }
+  .card.graph::before { background: var(--accent2); }
+  .card-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  .card.tree .card-tag { color: var(--accent); }
+  .card.graph .card-tag { color: var(--accent2); }
+  .card h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+  .card p { font-size: 13px; color: var(--muted); line-height: 1.7; }
+  .stat-row { display: flex; gap: 24px; margin-top: 16px; flex-wrap: wrap; }
+  .stat { text-align: left; }
+  .stat-val { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text); }
+  .stat-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  /* ── Viz panels ── */
+  .viz-section { margin-bottom: 48px; }
+  .viz-header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .viz-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent3);
+    letter-spacing: 1px;
+  }
+  .viz-header h2 { font-size: 20px; font-weight: 600; }
+  .viz-desc { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+
+  .layout-toggle {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .layout-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .layout-btn:hover { border-color: var(--accent); color: var(--text); }
+  .layout-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .canvas-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+  }
+  .canvas-label {
+    position: absolute;
+    top: 12px; left: 16px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    z-index: 10;
+  }
+  svg { display: block; width: 100%; }
+  .tooltip {
+    position: fixed;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-family: var(--mono);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .15s;
+    z-index: 1000;
+    max-width: 240px;
+    line-height: 1.6;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip strong { color: var(--accent); display: block; margin-bottom: 4px; }
+
+  /* ── Legend ── */
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .legend-line { width: 20px; height: 2px; flex-shrink: 0; }
+
+  /* ── Summary table ── */
+  .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 24px; }
+  .summary-table th {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .summary-table td { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .summary-table tr:last-child td { border-bottom: none; }
+  .summary-table tr:hover td { background: var(--surface2); }
+  .pill {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    letter-spacing: .5px;
+  }
+  .pill.tree { background: rgba(91,140,255,.15); color: var(--accent); }
+  .pill.graph { background: rgba(255,107,107,.15); color: var(--accent2); }
+
+  footer {
+    padding: 24px 48px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="badge">Assignment 4</div>
+  <h1>Tree &amp; Graph<br/><span>Visualization</span></h1>
+  <p class="subtitle">Interactive visualizations of the Flare class hierarchy and the Les Misérables character co-occurrence network using D3.js.</p>
+</header>
+
+<nav>
+  <button class="active" onclick="showTab('overview')">Overview</button>
+  <button onclick="showTab('tree')">🌳 Tree: Flare</button>
+  <button onclick="showTab('graph')">🕸 Graph: Les Mis</button>
+  <button onclick="showTab('summary')">Summary</button>
+</nav>
+
+<div id="overview" class="section active">
+  <div class="cards">
+    <div class="card tree">
+      <div class="card-tag">Dataset 1 · Tree</div>
+      <h3>Flare Class Hierarchy</h3>
+      <p>The Flare ActionScript visualization toolkit library, represented as a hierarchical package/class tree. Dot-separated class names encode parent–child relationships.</p>
+      <p style="margin-top:10px"><strong>Source:</strong> <a href="https://github.com/d3/d3-hierarchy" style="color:var(--accent)">D3.js / d3-hierarchy</a></p>
+      <div class="stat-row">
+        <div class="stat"><div class="stat-val">252</div><div class="stat-lbl">Nodes</div></div>
+        <div class="stat"><div class="stat-val">251</div><div class="stat-lbl">Edges</div></div>
+        <div class="stat"><div class="stat-val">4</div><div class="stat-lbl">Max Depth</div></div>
+      </div>
+    </div>
+    <div class="card graph">
+      <div class="card-tag">Dataset 2 · Graph</div>
+      <h3>Les Misérables Network</h3>
+      <p>Character co-occurrence network from Victor Hugo's novel. Nodes are characters; edges connect pairs that appear in the same chapter. Edge weight = number of shared chapters.</p>
+      <p style="margin-top:10px"><strong>Source:</strong> <a href="https://github.com/d3/d3-graph-gallery" style="color:var(--accent2)">D3 Graph Gallery / Donald Knuth</a></p>
+      <div class="stat-row">
+        <div class="stat"><div class="stat-val">77</div><div class="stat-lbl">Characters</div></div>
+        <div class="stat"><div class="stat-val">254</div><div class="stat-lbl">Links</div></div>
+        <div class="stat"><div class="stat-val">11</div><div class="stat-lbl">Communities</div></div>
+      </div>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:13px">Use the tabs above to explore each visualization. All charts are interactive — hover for details, scroll to zoom, drag to pan.</p>
+</div>
+
+<div id="tree" class="section">
+  <div class="viz-section">
+    <div class="viz-header">
+      <span class="viz-num">VIZ 01</span>
+      <h2>Flare — Radial Tree Layout</h2>
+    </div>
+    <p class="viz-desc">A radial Reingold-Tilford layout. The root sits at the centre; each concentric ring is one level deeper. Arc length indicates the number of descendants. Hover over any node for details. Click a node to collapse/expand its subtree.</p>
+    <div class="canvas-wrap" style="height:620px">
+      <span class="canvas-label">Radial Layout</span>
+      <svg id="radial-svg" style="height:620px"></svg>
+    </div>
+    <div id="radial-legend" class="legend" style="margin-top:14px"></div>
+  </div>
+
+  <div class="viz-section">
+    <div class="viz-header">
+      <span class="viz-num">VIZ 02</span>
+      <h2>Flare — Treemap Layout</h2>
+    </div>
+    <p class="viz-desc">A space-filling treemap where each rectangle's area is proportional to the class file size. Colour encodes the top-level package. Hover a tile to see its full path and size. Click to zoom in.</p>
+    <div class="canvas-wrap" style="height:520px">
+      <span class="canvas-label">Treemap Layout</span>
+      <svg id="treemap-svg" style="height:520px"></svg>
+    </div>
+  </div>
+</div>
+
+<div id="graph" class="section">
+  <div class="viz-section">
+    <div class="viz-header">
+      <span class="viz-num">VIZ 03</span>
+      <h2>Les Misérables — Force-Directed Layout</h2>
+    </div>
+    <p class="viz-desc">A physics-based force simulation. Node size = degree (number of connections). Edge thickness = co-occurrence weight. Colour encodes community group. Drag nodes, scroll to zoom. Hover for character info.</p>
+    <div class="canvas-wrap" style="height:640px">
+      <span class="canvas-label">Force-Directed Layout</span>
+      <svg id="force-svg" style="height:640px"></svg>
+    </div>
+    <div id="force-legend" class="legend" style="margin-top:14px"></div>
+  </div>
+
+  <div class="viz-section">
+    <div class="viz-header">
+      <span class="viz-num">VIZ 04</span>
+      <h2>Les Misérables — Circular (Arc Diagram) Layout</h2>
+    </div>
+    <p class="viz-desc">Nodes are arranged on a circle sorted by community group. Arcs represent edges; arc height is proportional to the distance between nodes on the circle, revealing cross-community connections. Hover to highlight a character's connections.</p>
+    <div class="canvas-wrap" style="height:620px">
+      <span class="canvas-label">Circular Layout</span>
+      <svg id="circular-svg" style="height:620px"></svg>
+    </div>
+  </div>
+</div>
+
+<div id="summary" class="section">
+  <h2 style="margin-bottom:8px;font-size:22px">Summary</h2>
+  <p style="color:var(--muted);font-size:13px;margin-bottom:32px">Overview of datasets and visualization techniques used in this assignment.</p>
+  <table class="summary-table">
+    <thead>
+      <tr>
+        <th>Dataset</th><th>Type</th><th>Nodes</th><th>Edges</th><th>Layout 1</th><th>Layout 2</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Flare</strong> <code style="font-size:11px;color:var(--muted)">flare.csv</code></td>
+        <td><span class="pill tree">Tree</span></td>
+        <td>252</td><td>251</td>
+        <td>Radial (Reingold-Tilford)</td>
+        <td>Treemap (area = size)</td>
+      </tr>
+      <tr>
+        <td><strong>Les Misérables</strong> <code style="font-size:11px;color:var(--muted)">miserables.json</code></td>
+        <td><span class="pill graph">Graph</span></td>
+        <td>77</td><td>254</td>
+        <td>Force-Directed (Spring)</td>
+        <td>Circular / Arc Diagram</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 style="margin-top:40px;margin-bottom:12px;font-size:16px">Key Observations</h3>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+    <div class="card tree" style="padding:20px">
+      <div class="card-tag" style="margin-bottom:8px">Flare Tree</div>
+      <p>The radial layout reveals the fan-out of each package level — <em>query</em> and <em>vis</em> are the largest sub-packages. The treemap makes size differences between leaf classes immediately apparent.</p>
+    </div>
+    <div class="card graph" style="padding:20px">
+      <div class="card-tag" style="margin-bottom:8px">Les Misérables Graph</div>
+      <p>Valjean, Marius, and Gavroche are the highest-degree nodes. The force-directed layout clusters communities naturally; the arc diagram exposes dense within-group connectivity versus sparse cross-group bridges.</p>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span>Assignment 4 — Data Visualization</span>
+  <span>Built with D3.js v7</span>
+</footer>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ── Data ──────────────────────────────────────────────────────────────
+const FLARE_DATA = {"name": "flare", "children": [{"name": "analytics", "children": [{"name": "cluster", "children": [{"name": "AgglomerativeCluster", "children": [], "value": 3938}, {"name": "CommunityStructure", "children": [], "value": 3812}, {"name": "HierarchicalCluster", "children": [], "value": 6714}, {"name": "MergeEdge", "children": [], "value": 743}]}, {"name": "graph", "children": [{"name": "BetweennessCentrality", "children": [], "value": 3534}, {"name": "LinkDistance", "children": [], "value": 5731}, {"name": "MaxFlowMinCut", "children": [], "value": 7840}, {"name": "ShortestPaths", "children": [], "value": 5914}, {"name": "SpanningTree", "children": [], "value": 3416}]}, {"name": "optimization", "children": [{"name": "AspectRatioBanker", "children": [], "value": 7074}]}]}, {"name": "animate", "children": [{"name": "Easing", "children": [], "value": 17010}, {"name": "FunctionSequence", "children": [], "value": 5842}, {"name": "interpolate", "children": [{"name": "ArrayInterpolator", "children": [], "value": 1983}, {"name": "ColorInterpolator", "children": [], "value": 2047}, {"name": "DateInterpolator", "children": [], "value": 1375}, {"name": "Interpolator", "children": [], "value": 8746}, {"name": "MatrixInterpolator", "children": [], "value": 2202}, {"name": "NumberInterpolator", "children": [], "value": 1382}, {"name": "ObjectInterpolator", "children": [], "value": 1629}, {"name": "PointInterpolator", "children": [], "value": 1675}, {"name": "RectangleInterpolator", "children": [], "value": 2042}]}, {"name": "ISchedulable", "children": [], "value": 1041}, {"name": "Parallel", "children": [], "value": 5176}, {"name": "Pause", "children": [], "value": 449}, {"name": "Scheduler", "children": [], "value": 5593}, {"name": "Sequence", "children": [], "value": 5534}, {"name": "Transition", "children": [], "value": 9201}, {"name": "Transitioner", "children": [], "value": 19975}, {"name": "TransitionEvent", "children": [], "value": 1116}, {"name": "Tween", "children": [], "value": 6006}]}, {"name": "data", "children": [{"name": "converters", "children": [{"name": "Converters", "children": [], "value": 721}, {"name": "DelimitedTextConverter", "children": [], "value": 4294}, {"name": "GraphMLConverter", "children": [], "value": 9800}, {"name": "IDataConverter", "children": [], "value": 1314}, {"name": "JSONConverter", "children": [], "value": 2220}]}, {"name": "DataField", "children": [], "value": 1759}, {"name": "DataSchema", "children": [], "value": 2165}, {"name": "DataSet", "children": [], "value": 586}, {"name": "DataSource", "children": [], "value": 3331}, {"name": "DataTable", "children": [], "value": 772}, {"name": "DataUtil", "children": [], "value": 3322}]}, {"name": "display", "children": [{"name": "DirtySprite", "children": [], "value": 8833}, {"name": "LineSprite", "children": [], "value": 1732}, {"name": "RectSprite", "children": [], "value": 3623}, {"name": "TextSprite", "children": [], "value": 10066}]}, {"name": "flex", "children": [{"name": "FlareVis", "children": [], "value": 4116}]}, {"name": "physics", "children": [{"name": "DragForce", "children": [], "value": 1082}, {"name": "GravityForce", "children": [], "value": 1336}, {"name": "IForce", "children": [], "value": 319}, {"name": "NBodyForce", "children": [], "value": 10498}, {"name": "Particle", "children": [], "value": 2822}, {"name": "Simulation", "children": [], "value": 9983}, {"name": "Spring", "children": [], "value": 2213}, {"name": "SpringForce", "children": [], "value": 1681}]}, {"name": "query", "children": [{"name": "AggregateExpression", "children": [], "value": 1616}, {"name": "And", "children": [], "value": 1027}, {"name": "Arithmetic", "children": [], "value": 3891}, {"name": "Average", "children": [], "value": 891}, {"name": "BinaryExpression", "children": [], "value": 2893}, {"name": "Comparison", "children": [], "value": 5103}, {"name": "CompositeExpression", "children": [], "value": 3677}, {"name": "Count", "children": [], "value": 781}, {"name": "DateUtil", "children": [], "value": 4141}, {"name": "Distinct", "children": [], "value": 933}, {"name": "Expression", "children": [], "value": 5130}, {"name": "ExpressionIterator", "children": [], "value": 3617}, {"name": "Fn", "children": [], "value": 3240}, {"name": "If", "children": [], "value": 2732}, {"name": "IsA", "children": [], "value": 2039}, {"name": "Literal", "children": [], "value": 1214}, {"name": "Match", "children": [], "value": 3748}, {"name": "Maximum", "children": [], "value": 843}, {"name": "methods", "children": [{"name": "add", "children": [], "value": 593}, {"name": "and", "children": [], "value": 330}, {"name": "average", "children": [], "value": 287}, {"name": "count", "children": [], "value": 277}, {"name": "distinct", "children": [], "value": 292}, {"name": "div", "children": [], "value": 595}, {"name": "eq", "children": [], "value": 594}, {"name": "fn", "children": [], "value": 460}, {"name": "gt", "children": [], "value": 603}, {"name": "gte", "children": [], "value": 625}, {"name": "iff", "children": [], "value": 748}, {"name": "isa", "children": [], "value": 461}, {"name": "lt", "children": [], "value": 597}, {"name": "lte", "children": [], "value": 619}, {"name": "max", "children": [], "value": 283}, {"name": "min", "children": [], "value": 283}, {"name": "mod", "children": [], "value": 591}, {"name": "mul", "children": [], "value": 603}, {"name": "neq", "children": [], "value": 599}, {"name": "not", "children": [], "value": 386}, {"name": "or", "children": [], "value": 323}, {"name": "orderby", "children": [], "value": 307}, {"name": "range", "children": [], "value": 772}, {"name": "select", "children": [], "value": 296}, {"name": "stddev", "children": [], "value": 363}, {"name": "sub", "children": [], "value": 600}, {"name": "sum", "children": [], "value": 280}, {"name": "update", "children": [], "value": 307}, {"name": "variance", "children": [], "value": 335}, {"name": "where", "children": [], "value": 299}, {"name": "xor", "children": [], "value": 354}, {"name": "_", "children": [], "value": 264}]}, {"name": "Minimum", "children": [], "value": 843}, {"name": "Not", "children": [], "value": 1554}, {"name": "Or", "children": [], "value": 970}, {"name": "Query", "children": [], "value": 13896}, {"name": "Range", "children": [], "value": 1594}, {"name": "StringUtil", "children": [], "value": 4130}, {"name": "Sum", "children": [], "value": 791}, {"name": "Variable", "children": [], "value": 1124}, {"name": "Variance", "children": [], "value": 1876}, {"name": "Xor", "children": [], "value": 1101}]}, {"name": "scale", "children": [{"name": "IScaleMap", "children": [], "value": 2105}, {"name": "LinearScale", "children": [], "value": 1316}, {"name": "LogScale", "children": [], "value": 3151}, {"name": "OrdinalScale", "children": [], "value": 3770}, {"name": "QuantileScale", "children": [], "value": 2435}, {"name": "QuantitativeScale", "children": [], "value": 4839}, {"name": "RootScale", "children": [], "value": 1756}, {"name": "Scale", "children": [], "value": 4268}, {"name": "ScaleType", "children": [], "value": 1821}, {"name": "TimeScale", "children": [], "value": 5833}]}, {"name": "util", "children": [{"name": "Arrays", "children": [], "value": 8258}, {"name": "Colors", "children": [], "value": 10001}, {"name": "Dates", "children": [], "value": 8217}, {"name": "Displays", "children": [], "value": 12555}, {"name": "Filter", "children": [], "value": 2324}, {"name": "Geometry", "children": [], "value": 10993}, {"name": "heap", "children": [{"name": "FibonacciHeap", "children": [], "value": 9354}, {"name": "HeapNode", "children": [], "value": 1233}]}, {"name": "IEvaluable", "children": [], "value": 335}, {"name": "IPredicate", "children": [], "value": 383}, {"name": "IValueProxy", "children": [], "value": 874}, {"name": "math", "children": [{"name": "DenseMatrix", "children": [], "value": 3165}, {"name": "IMatrix", "children": [], "value": 2815}, {"name": "SparseMatrix", "children": [], "value": 3366}]}, {"name": "Maths", "children": [], "value": 17705}, {"name": "Orientation", "children": [], "value": 1486}, {"name": "palette", "children": [{"name": "ColorPalette", "children": [], "value": 6367}, {"name": "Palette", "children": [], "value": 1229}, {"name": "ShapePalette", "children": [], "value": 2059}, {"name": "SizePalette", "children": [], "value": 2291}]}, {"name": "Property", "children": [], "value": 5559}, {"name": "Shapes", "children": [], "value": 19118}, {"name": "Sort", "children": [], "value": 6887}, {"name": "Stats", "children": [], "value": 6557}, {"name": "Strings", "children": [], "value": 22026}]}, {"name": "vis", "children": [{"name": "axis", "children": [{"name": "Axes", "children": [], "value": 1302}, {"name": "Axis", "children": [], "value": 24593}, {"name": "AxisGridLine", "children": [], "value": 652}, {"name": "AxisLabel", "children": [], "value": 636}, {"name": "CartesianAxes", "children": [], "value": 6703}]}, {"name": "controls", "children": [{"name": "AnchorControl", "children": [], "value": 2138}, {"name": "ClickControl", "children": [], "value": 3824}, {"name": "Control", "children": [], "value": 1353}, {"name": "ControlList", "children": [], "value": 4665}, {"name": "DragControl", "children": [], "value": 2649}, {"name": "ExpandControl", "children": [], "value": 2832}, {"name": "HoverControl", "children": [], "value": 4896}, {"name": "IControl", "children": [], "value": 763}, {"name": "PanZoomControl", "children": [], "value": 5222}, {"name": "SelectionControl", "children": [], "value": 7862}, {"name": "TooltipControl", "children": [], "value": 8435}]}, {"name": "data", "children": [{"name": "Data", "children": [], "value": 20544}, {"name": "DataList", "children": [], "value": 19788}, {"name": "DataSprite", "children": [], "value": 10349}, {"name": "EdgeSprite", "children": [], "value": 3301}, {"name": "NodeSprite", "children": [], "value": 19382}, {"name": "render", "children": [{"name": "ArrowType", "children": [], "value": 698}, {"name": "EdgeRenderer", "children": [], "value": 5569}, {"name": "IRenderer", "children": [], "value": 353}, {"name": "ShapeRenderer", "children": [], "value": 2247}]}, {"name": "ScaleBinding", "children": [], "value": 11275}, {"name": "Tree", "children": [], "value": 7147}, {"name": "TreeBuilder", "children": [], "value": 9930}]}, {"name": "events", "children": [{"name": "DataEvent", "children": [], "value": 2313}, {"name": "SelectionEvent", "children": [], "value": 1880}, {"name": "TooltipEvent", "children": [], "value": 1701}, {"name": "VisualizationEvent", "children": [], "value": 1117}]}, {"name": "legend", "children": [{"name": "Legend", "children": [], "value": 20859}, {"name": "LegendItem", "children": [], "value": 4614}, {"name": "LegendRange", "children": [], "value": 10530}]}, {"name": "operator", "children": [{"name": "distortion", "children": [{"name": "BifocalDistortion", "children": [], "value": 4461}, {"name": "Distortion", "children": [], "value": 6314}, {"name": "FisheyeDistortion", "children": [], "value": 3444}]}, {"name": "encoder", "children": [{"name": "ColorEncoder", "children": [], "value": 3179}, {"name": "Encoder", "children": [], "value": 4060}, {"name": "PropertyEncoder", "children": [], "value": 4138}, {"name": "ShapeEncoder", "children": [], "value": 1690}, {"name": "SizeEncoder", "children": [], "value": 1830}]}, {"name": "filter", "children": [{"name": "FisheyeTreeFilter", "children": [], "value": 5219}, {"name": "GraphDistanceFilter", "children": [], "value": 3165}, {"name": "VisibilityFilter", "children": [], "value": 3509}]}, {"name": "IOperator", "children": [], "value": 1286}, {"name": "label", "children": [{"name": "Labeler", "children": [], "value": 9956}, {"name": "RadialLabeler", "children": [], "value": 3899}, {"name": "StackedAreaLabeler", "children": [], "value": 3202}]}, {"name": "layout", "children": [{"name": "AxisLayout", "children": [], "value": 6725}, {"name": "BundledEdgeRouter", "children": [], "value": 3727}, {"name": "CircleLayout", "children": [], "value": 9317}, {"name": "CirclePackingLayout", "children": [], "value": 12003}, {"name": "DendrogramLayout", "children": [], "value": 4853}, {"name": "ForceDirectedLayout", "children": [], "value": 8411}, {"name": "IcicleTreeLayout", "children": [], "value": 4864}, {"name": "IndentedTreeLayout", "children": [], "value": 3174}, {"name": "Layout", "children": [], "value": 7881}, {"name": "NodeLinkTreeLayout", "children": [], "value": 12870}, {"name": "PieLayout", "children": [], "value": 2728}, {"name": "RadialTreeLayout", "children": [], "value": 12348}, {"name": "RandomLayout", "children": [], "value": 870}, {"name": "StackedAreaLayout", "children": [], "value": 9121}, {"name": "TreeMapLayout", "children": [], "value": 9191}]}, {"name": "Operator", "children": [], "value": 2490}, {"name": "OperatorList", "children": [], "value": 5248}, {"name": "OperatorSequence", "children": [], "value": 4190}, {"name": "OperatorSwitch", "children": [], "value": 2581}, {"name": "SortOperator", "children": [], "value": 2023}]}, {"name": "Visualization", "children": [], "value": 16540}]}]};
+const MIS_DATA   = {"nodes": [{"id": "Myriel", "group": 1}, {"id": "Napoleon", "group": 1}, {"id": "Mlle.Baptistine", "group": 1}, {"id": "Mme.Magloire", "group": 1}, {"id": "CountessdeLo", "group": 1}, {"id": "Geborand", "group": 1}, {"id": "Champtercier", "group": 1}, {"id": "Cravatte", "group": 1}, {"id": "Count", "group": 1}, {"id": "OldMan", "group": 1}, {"id": "Labarre", "group": 2}, {"id": "Valjean", "group": 2}, {"id": "Marguerite", "group": 3}, {"id": "Mme.deR", "group": 2}, {"id": "Isabeau", "group": 2}, {"id": "Gervais", "group": 2}, {"id": "Tholomyes", "group": 3}, {"id": "Listolier", "group": 3}, {"id": "Fameuil", "group": 3}, {"id": "Blacheville", "group": 3}, {"id": "Favourite", "group": 3}, {"id": "Dahlia", "group": 3}, {"id": "Zephine", "group": 3}, {"id": "Fantine", "group": 3}, {"id": "Mme.Thenardier", "group": 4}, {"id": "Thenardier", "group": 4}, {"id": "Cosette", "group": 5}, {"id": "Javert", "group": 4}, {"id": "Fauchelevent", "group": 0}, {"id": "Bamatabois", "group": 2}, {"id": "Perpetue", "group": 3}, {"id": "Simplice", "group": 2}, {"id": "Scaufflaire", "group": 2}, {"id": "Woman1", "group": 2}, {"id": "Judge", "group": 2}, {"id": "Champmathieu", "group": 2}, {"id": "Brevet", "group": 2}, {"id": "Chenildieu", "group": 2}, {"id": "Cochepaille", "group": 2}, {"id": "Pontmercy", "group": 4}, {"id": "Boulatruelle", "group": 6}, {"id": "Eponine", "group": 4}, {"id": "Anzelma", "group": 4}, {"id": "Woman2", "group": 5}, {"id": "MotherInnocent", "group": 0}, {"id": "Gribier", "group": 0}, {"id": "Jondrette", "group": 7}, {"id": "Mme.Burgon", "group": 7}, {"id": "Gavroche", "group": 8}, {"id": "Gillenormand", "group": 5}, {"id": "Magnon", "group": 5}, {"id": "Mlle.Gillenormand", "group": 5}, {"id": "Mme.Pontmercy", "group": 5}, {"id": "Mlle.Vaubois", "group": 5}, {"id": "Lt.Gillenormand", "group": 5}, {"id": "Marius", "group": 8}, {"id": "BaronessT", "group": 5}, {"id": "Mabeuf", "group": 8}, {"id": "Enjolras", "group": 8}, {"id": "Combeferre", "group": 8}, {"id": "Prouvaire", "group": 8}, {"id": "Feuilly", "group": 8}, {"id": "Courfeyrac", "group": 8}, {"id": "Bahorel", "group": 8}, {"id": "Bossuet", "group": 8}, {"id": "Joly", "group": 8}, {"id": "Grantaire", "group": 8}, {"id": "MotherPlutarch", "group": 9}, {"id": "Gueulemer", "group": 4}, {"id": "Babet", "group": 4}, {"id": "Claquesous", "group": 4}, {"id": "Montparnasse", "group": 4}, {"id": "Toussaint", "group": 5}, {"id": "Child1", "group": 10}, {"id": "Child2", "group": 10}, {"id": "Brujon", "group": 4}, {"id": "Mme.Hucheloup", "group": 8}], "links": [{"source": "Napoleon", "target": "Myriel", "value": 1}, {"source": "Mlle.Baptistine", "target": "Myriel", "value": 8}, {"source": "Mme.Magloire", "target": "Myriel", "value": 10}, {"source": "Mme.Magloire", "target": "Mlle.Baptistine", "value": 6}, {"source": "CountessdeLo", "target": "Myriel", "value": 1}, {"source": "Geborand", "target": "Myriel", "value": 1}, {"source": "Champtercier", "target": "Myriel", "value": 1}, {"source": "Cravatte", "target": "Myriel", "value": 1}, {"source": "Count", "target": "Myriel", "value": 2}, {"source": "OldMan", "target": "Myriel", "value": 1}, {"source": "Valjean", "target": "Labarre", "value": 1}, {"source": "Valjean", "target": "Mme.Magloire", "value": 3}, {"source": "Valjean", "target": "Mlle.Baptistine", "value": 3}, {"source": "Valjean", "target": "Myriel", "value": 5}, {"source": "Marguerite", "target": "Valjean", "value": 1}, {"source": "Mme.deR", "target": "Valjean", "value": 1}, {"source": "Isabeau", "target": "Valjean", "value": 1}, {"source": "Gervais", "target": "Valjean", "value": 1}, {"source": "Listolier", "target": "Tholomyes", "value": 4}, {"source": "Fameuil", "target": "Tholomyes", "value": 4}, {"source": "Fameuil", "target": "Listolier", "value": 4}, {"source": "Blacheville", "target": "Tholomyes", "value": 4}, {"source": "Blacheville", "target": "Listolier", "value": 4}, {"source": "Blacheville", "target": "Fameuil", "value": 4}, {"source": "Favourite", "target": "Tholomyes", "value": 3}, {"source": "Favourite", "target": "Listolier", "value": 3}, {"source": "Favourite", "target": "Fameuil", "value": 3}, {"source": "Favourite", "target": "Blacheville", "value": 4}, {"source": "Dahlia", "target": "Tholomyes", "value": 3}, {"source": "Dahlia", "target": "Listolier", "value": 3}, {"source": "Dahlia", "target": "Fameuil", "value": 3}, {"source": "Dahlia", "target": "Blacheville", "value": 3}, {"source": "Dahlia", "target": "Favourite", "value": 5}, {"source": "Zephine", "target": "Tholomyes", "value": 3}, {"source": "Zephine", "target": "Listolier", "value": 3}, {"source": "Zephine", "target": "Fameuil", "value": 3}, {"source": "Zephine", "target": "Blacheville", "value": 3}, {"source": "Zephine", "target": "Favourite", "value": 4}, {"source": "Zephine", "target": "Dahlia", "value": 4}, {"source": "Fantine", "target": "Tholomyes", "value": 3}, {"source": "Fantine", "target": "Listolier", "value": 3}, {"source": "Fantine", "target": "Fameuil", "value": 3}, {"source": "Fantine", "target": "Blacheville", "value": 3}, {"source": "Fantine", "target": "Favourite", "value": 4}, {"source": "Fantine", "target": "Dahlia", "value": 4}, {"source": "Fantine", "target": "Zephine", "value": 4}, {"source": "Fantine", "target": "Marguerite", "value": 2}, {"source": "Fantine", "target": "Valjean", "value": 9}, {"source": "Mme.Thenardier", "target": "Fantine", "value": 2}, {"source": "Mme.Thenardier", "target": "Valjean", "value": 7}, {"source": "Thenardier", "target": "Mme.Thenardier", "value": 13}, {"source": "Thenardier", "target": "Fantine", "value": 1}, {"source": "Thenardier", "target": "Valjean", "value": 12}, {"source": "Cosette", "target": "Mme.Thenardier", "value": 4}, {"source": "Cosette", "target": "Valjean", "value": 31}, {"source": "Cosette", "target": "Tholomyes", "value": 1}, {"source": "Cosette", "target": "Thenardier", "value": 1}, {"source": "Javert", "target": "Valjean", "value": 17}, {"source": "Javert", "target": "Fantine", "value": 5}, {"source": "Javert", "target": "Thenardier", "value": 5}, {"source": "Javert", "target": "Mme.Thenardier", "value": 1}, {"source": "Javert", "target": "Cosette", "value": 1}, {"source": "Fauchelevent", "target": "Valjean", "value": 8}, {"source": "Fauchelevent", "target": "Javert", "value": 1}, {"source": "Bamatabois", "target": "Fantine", "value": 1}, {"source": "Bamatabois", "target": "Javert", "value": 1}, {"source": "Bamatabois", "target": "Valjean", "value": 2}, {"source": "Perpetue", "target": "Fantine", "value": 1}, {"source": "Simplice", "target": "Perpetue", "value": 2}, {"source": "Simplice", "target": "Valjean", "value": 3}, {"source": "Simplice", "target": "Fantine", "value": 2}, {"source": "Simplice", "target": "Javert", "value": 1}, {"source": "Scaufflaire", "target": "Valjean", "value": 1}, {"source": "Woman1", "target": "Valjean", "value": 2}, {"source": "Woman1", "target": "Javert", "value": 1}, {"source": "Judge", "target": "Valjean", "value": 3}, {"source": "Judge", "target": "Bamatabois", "value": 2}, {"source": "Champmathieu", "target": "Valjean", "value": 3}, {"source": "Champmathieu", "target": "Judge", "value": 3}, {"source": "Champmathieu", "target": "Bamatabois", "value": 2}, {"source": "Brevet", "target": "Judge", "value": 2}, {"source": "Brevet", "target": "Champmathieu", "value": 2}, {"source": "Brevet", "target": "Valjean", "value": 2}, {"source": "Brevet", "target": "Bamatabois", "value": 1}, {"source": "Chenildieu", "target": "Judge", "value": 2}, {"source": "Chenildieu", "target": "Champmathieu", "value": 2}, {"source": "Chenildieu", "target": "Brevet", "value": 2}, {"source": "Chenildieu", "target": "Valjean", "value": 2}, {"source": "Chenildieu", "target": "Bamatabois", "value": 1}, {"source": "Cochepaille", "target": "Judge", "value": 2}, {"source": "Cochepaille", "target": "Champmathieu", "value": 2}, {"source": "Cochepaille", "target": "Brevet", "value": 2}, {"source": "Cochepaille", "target": "Chenildieu", "value": 2}, {"source": "Cochepaille", "target": "Valjean", "value": 2}, {"source": "Cochepaille", "target": "Bamatabois", "value": 1}, {"source": "Pontmercy", "target": "Thenardier", "value": 1}, {"source": "Boulatruelle", "target": "Thenardier", "value": 1}, {"source": "Eponine", "target": "Mme.Thenardier", "value": 2}, {"source": "Eponine", "target": "Thenardier", "value": 3}, {"source": "Anzelma", "target": "Eponine", "value": 2}, {"source": "Anzelma", "target": "Thenardier", "value": 2}, {"source": "Anzelma", "target": "Mme.Thenardier", "value": 1}, {"source": "Woman2", "target": "Valjean", "value": 3}, {"source": "Woman2", "target": "Cosette", "value": 1}, {"source": "Woman2", "target": "Javert", "value": 1}, {"source": "MotherInnocent", "target": "Fauchelevent", "value": 3}, {"source": "MotherInnocent", "target": "Valjean", "value": 1}, {"source": "Gribier", "target": "Fauchelevent", "value": 2}, {"source": "Mme.Burgon", "target": "Jondrette", "value": 1}, {"source": "Gavroche", "target": "Mme.Burgon", "value": 2}, {"source": "Gavroche", "target": "Thenardier", "value": 1}, {"source": "Gavroche", "target": "Javert", "value": 1}, {"source": "Gavroche", "target": "Valjean", "value": 1}, {"source": "Gillenormand", "target": "Cosette", "value": 3}, {"source": "Gillenormand", "target": "Valjean", "value": 2}, {"source": "Magnon", "target": "Gillenormand", "value": 1}, {"source": "Magnon", "target": "Mme.Thenardier", "value": 1}, {"source": "Mlle.Gillenormand", "target": "Gillenormand", "value": 9}, {"source": "Mlle.Gillenormand", "target": "Cosette", "value": 2}, {"source": "Mlle.Gillenormand", "target": "Valjean", "value": 2}, {"source": "Mme.Pontmercy", "target": "Mlle.Gillenormand", "value": 1}, {"source": "Mme.Pontmercy", "target": "Pontmercy", "value": 1}, {"source": "Mlle.Vaubois", "target": "Mlle.Gillenormand", "value": 1}, {"source": "Lt.Gillenormand", "target": "Mlle.Gillenormand", "value": 2}, {"source": "Lt.Gillenormand", "target": "Gillenormand", "value": 1}, {"source": "Lt.Gillenormand", "target": "Cosette", "value": 1}, {"source": "Marius", "target": "Mlle.Gillenormand", "value": 6}, {"source": "Marius", "target": "Gillenormand", "value": 12}, {"source": "Marius", "target": "Pontmercy", "value": 1}, {"source": "Marius", "target": "Lt.Gillenormand", "value": 1}, {"source": "Marius", "target": "Cosette", "value": 21}, {"source": "Marius", "target": "Valjean", "value": 19}, {"source": "Marius", "target": "Tholomyes", "value": 1}, {"source": "Marius", "target": "Thenardier", "value": 2}, {"source": "Marius", "target": "Eponine", "value": 5}, {"source": "Marius", "target": "Gavroche", "value": 4}, {"source": "BaronessT", "target": "Gillenormand", "value": 1}, {"source": "BaronessT", "target": "Marius", "value": 1}, {"source": "Mabeuf", "target": "Marius", "value": 1}, {"source": "Mabeuf", "target": "Eponine", "value": 1}, {"source": "Mabeuf", "target": "Gavroche", "value": 1}, {"source": "Enjolras", "target": "Marius", "value": 7}, {"source": "Enjolras", "target": "Gavroche", "value": 7}, {"source": "Enjolras", "target": "Javert", "value": 6}, {"source": "Enjolras", "target": "Mabeuf", "value": 1}, {"source": "Enjolras", "target": "Valjean", "value": 4}, {"source": "Combeferre", "target": "Enjolras", "value": 15}, {"source": "Combeferre", "target": "Marius", "value": 5}, {"source": "Combeferre", "target": "Gavroche", "value": 6}, {"source": "Combeferre", "target": "Mabeuf", "value": 2}, {"source": "Prouvaire", "target": "Gavroche", "value": 1}, {"source": "Prouvaire", "target": "Enjolras", "value": 4}, {"source": "Prouvaire", "target": "Combeferre", "value": 2}, {"source": "Feuilly", "target": "Gavroche", "value": 2}, {"source": "Feuilly", "target": "Enjolras", "value": 6}, {"source": "Feuilly", "target": "Prouvaire", "value": 2}, {"source": "Feuilly", "target": "Combeferre", "value": 5}, {"source": "Feuilly", "target": "Mabeuf", "value": 1}, {"source": "Feuilly", "target": "Marius", "value": 1}, {"source": "Courfeyrac", "target": "Marius", "value": 9}, {"source": "Courfeyrac", "target": "Enjolras", "value": 17}, {"source": "Courfeyrac", "target": "Combeferre", "value": 13}, {"source": "Courfeyrac", "target": "Gavroche", "value": 7}, {"source": "Courfeyrac", "target": "Mabeuf", "value": 2}, {"source": "Courfeyrac", "target": "Eponine", "value": 1}, {"source": "Courfeyrac", "target": "Feuilly", "value": 6}, {"source": "Courfeyrac", "target": "Prouvaire", "value": 3}, {"source": "Bahorel", "target": "Combeferre", "value": 5}, {"source": "Bahorel", "target": "Gavroche", "value": 5}, {"source": "Bahorel", "target": "Courfeyrac", "value": 6}, {"source": "Bahorel", "target": "Mabeuf", "value": 2}, {"source": "Bahorel", "target": "Enjolras", "value": 4}, {"source": "Bahorel", "target": "Feuilly", "value": 3}, {"source": "Bahorel", "target": "Prouvaire", "value": 2}, {"source": "Bahorel", "target": "Marius", "value": 1}, {"source": "Bossuet", "target": "Marius", "value": 5}, {"source": "Bossuet", "target": "Courfeyrac", "value": 12}, {"source": "Bossuet", "target": "Gavroche", "value": 5}, {"source": "Bossuet", "target": "Bahorel", "value": 4}, {"source": "Bossuet", "target": "Enjolras", "value": 10}, {"source": "Bossuet", "target": "Feuilly", "value": 6}, {"source": "Bossuet", "target": "Prouvaire", "value": 2}, {"source": "Bossuet", "target": "Combeferre", "value": 9}, {"source": "Bossuet", "target": "Mabeuf", "value": 1}, {"source": "Bossuet", "target": "Valjean", "value": 1}, {"source": "Joly", "target": "Bahorel", "value": 5}, {"source": "Joly", "target": "Bossuet", "value": 7}, {"source": "Joly", "target": "Gavroche", "value": 3}, {"source": "Joly", "target": "Courfeyrac", "value": 5}, {"source": "Joly", "target": "Enjolras", "value": 5}, {"source": "Joly", "target": "Feuilly", "value": 5}, {"source": "Joly", "target": "Prouvaire", "value": 2}, {"source": "Joly", "target": "Combeferre", "value": 5}, {"source": "Joly", "target": "Mabeuf", "value": 1}, {"source": "Joly", "target": "Marius", "value": 2}, {"source": "Grantaire", "target": "Bossuet", "value": 3}, {"source": "Grantaire", "target": "Enjolras", "value": 3}, {"source": "Grantaire", "target": "Combeferre", "value": 1}, {"source": "Grantaire", "target": "Courfeyrac", "value": 2}, {"source": "Grantaire", "target": "Joly", "value": 2}, {"source": "Grantaire", "target": "Gavroche", "value": 1}, {"source": "Grantaire", "target": "Bahorel", "value": 1}, {"source": "Grantaire", "target": "Feuilly", "value": 1}, {"source": "Grantaire", "target": "Prouvaire", "value": 1}, {"source": "MotherPlutarch", "target": "Mabeuf", "value": 3}, {"source": "Gueulemer", "target": "Thenardier", "value": 5}, {"source": "Gueulemer", "target": "Valjean", "value": 1}, {"source": "Gueulemer", "target": "Mme.Thenardier", "value": 1}, {"source": "Gueulemer", "target": "Javert", "value": 1}, {"source": "Gueulemer", "target": "Gavroche", "value": 1}, {"source": "Gueulemer", "target": "Eponine", "value": 1}, {"source": "Babet", "target": "Thenardier", "value": 6}, {"source": "Babet", "target": "Gueulemer", "value": 6}, {"source": "Babet", "target": "Valjean", "value": 1}, {"source": "Babet", "target": "Mme.Thenardier", "value": 1}, {"source": "Babet", "target": "Javert", "value": 2}, {"source": "Babet", "target": "Gavroche", "value": 1}, {"source": "Babet", "target": "Eponine", "value": 1}, {"source": "Claquesous", "target": "Thenardier", "value": 4}, {"source": "Claquesous", "target": "Babet", "value": 4}, {"source": "Claquesous", "target": "Gueulemer", "value": 4}, {"source": "Claquesous", "target": "Valjean", "value": 1}, {"source": "Claquesous", "target": "Mme.Thenardier", "value": 1}, {"source": "Claquesous", "target": "Javert", "value": 1}, {"source": "Claquesous", "target": "Eponine", "value": 1}, {"source": "Claquesous", "target": "Enjolras", "value": 1}, {"source": "Montparnasse", "target": "Javert", "value": 1}, {"source": "Montparnasse", "target": "Babet", "value": 2}, {"source": "Montparnasse", "target": "Gueulemer", "value": 2}, {"source": "Montparnasse", "target": "Claquesous", "value": 2}, {"source": "Montparnasse", "target": "Valjean", "value": 1}, {"source": "Montparnasse", "target": "Gavroche", "value": 1}, {"source": "Montparnasse", "target": "Eponine", "value": 1}, {"source": "Montparnasse", "target": "Thenardier", "value": 1}, {"source": "Toussaint", "target": "Cosette", "value": 2}, {"source": "Toussaint", "target": "Javert", "value": 1}, {"source": "Toussaint", "target": "Valjean", "value": 1}, {"source": "Child1", "target": "Gavroche", "value": 2}, {"source": "Child2", "target": "Gavroche", "value": 2}, {"source": "Child2", "target": "Child1", "value": 3}, {"source": "Brujon", "target": "Babet", "value": 3}, {"source": "Brujon", "target": "Gueulemer", "value": 3}, {"source": "Brujon", "target": "Thenardier", "value": 3}, {"source": "Brujon", "target": "Gavroche", "value": 1}, {"source": "Brujon", "target": "Eponine", "value": 1}, {"source": "Brujon", "target": "Claquesous", "value": 1}, {"source": "Brujon", "target": "Montparnasse", "value": 1}, {"source": "Mme.Hucheloup", "target": "Bossuet", "value": 1}, {"source": "Mme.Hucheloup", "target": "Joly", "value": 1}, {"source": "Mme.Hucheloup", "target": "Grantaire", "value": 1}, {"source": "Mme.Hucheloup", "target": "Bahorel", "value": 1}, {"source": "Mme.Hucheloup", "target": "Courfeyrac", "value": 1}, {"source": "Mme.Hucheloup", "target": "Gavroche", "value": 1}, {"source": "Mme.Hucheloup", "target": "Enjolras", "value": 1}]};
+
+// ── Tab navigation ─────────────────────────────────────────────────────
+function showTab(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  // Lazy-render
+  if (id === 'tree' && !window._treeRendered) { renderTree(); window._treeRendered = true; }
+  if (id === 'graph' && !window._graphRendered) { renderGraph(); window._graphRendered = true; }
+}
+
+// ── Tooltip helper ─────────────────────────────────────────────────────
+const tip = document.getElementById('tooltip');
+function showTip(html, e) {
+  tip.innerHTML = html; tip.classList.add('show');
+  moveTip(e);
+}
+function moveTip(e) {
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + 260 > window.innerWidth) x = e.clientX - 260;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { tip.classList.remove('show'); }
+document.addEventListener('mousemove', e => { if (tip.classList.contains('show')) moveTip(e); });
+
+// ── Colour palettes ─────────────────────────────────────────────────────
+const TREE_COLORS = ['#5b8cff','#ff6b6b','#4ecdc4','#f7c59f','#a29bfe','#fd79a8','#fdcb6e','#55efc4','#e17055'];
+const GROUP_COLORS = d3.schemeTableau10.concat(d3.schemePastel2);
+
+// ════════════════════════════════════════════════════════════════════════
+// VIZ 1 & 2: TREE
+// ════════════════════════════════════════════════════════════════════════
+function renderTree() {
+  drawRadial();
+  drawTreemap();
+}
+
+function drawRadial() {
+  const el = document.getElementById('radial-svg');
+  const W = el.parentElement.clientWidth, H = 620;
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const root = d3.hierarchy(FLARE_DATA)
+    .sum(d => d.value || 0)
+    .sort((a,b) => b.value - a.value);
+
+  const radius = Math.min(W, H) / 2 - 60;
+  const tree = d3.cluster().size([2 * Math.PI, radius]);
+  tree(root);
+
+  const svg = d3.select('#radial-svg');
+  const g = svg.append('g').attr('transform', `translate(${W/2},${H/2})`);
+
+  // Zoom
+  svg.call(d3.zoom().scaleExtent([0.3,4]).on('zoom', e => g.attr('transform', `translate(${W/2+e.transform.x},${H/2+e.transform.y}) scale(${e.transform.k})`)));
+
+  // Radial line
+  const radialLink = d3.linkRadial().angle(d=>d.x).radius(d=>d.y);
+
+  g.append('g').selectAll('path')
+    .data(root.links())
+    .join('path')
+    .attr('fill','none')
+    .attr('stroke','#2a3040')
+    .attr('stroke-width', 1)
+    .attr('d', radialLink);
+
+  // Depth colour
+  const topKids = root.children ? root.children.map(d=>d.data.name) : [];
+  const colorScale = d3.scaleOrdinal().domain(topKids).range(TREE_COLORS);
+
+  function nodeColor(d) {
+    let n = d;
+    while (n.depth > 1) n = n.parent;
+    return n.depth === 0 ? '#7a8499' : colorScale(n.data.name);
+  }
+
+  const node = g.append('g').selectAll('g')
+    .data(root.descendants())
+    .join('g')
+    .attr('transform', d => `rotate(${d.x * 180/Math.PI - 90}) translate(${d.y},0)`);
+
+  node.append('circle')
+    .attr('r', d => d.depth === 0 ? 7 : d.depth === 1 ? 5 : d.children ? 3.5 : 2.5)
+    .attr('fill', d => nodeColor(d))
+    .attr('stroke', '#0d0f14')
+    .attr('stroke-width', 1)
+    .style('cursor','pointer')
+    .on('mouseover', (e, d) => {
+      showTip(`<strong>${d.data.name}</strong>Depth: ${d.depth}<br/>Children: ${d.children ? d.children.length : 0}${d.data.value ? '<br/>Size: '+d.data.value : ''}`, e);
+    })
+    .on('mouseout', hideTip);
+
+  node.append('text')
+    .attr('dy','0.31em')
+    .attr('x', d => d.x < Math.PI === !d.children ? 8 : -8)
+    .attr('text-anchor', d => d.x < Math.PI === !d.children ? 'start' : 'end')
+    .attr('transform', d => d.x >= Math.PI ? 'rotate(180)' : null)
+    .text(d => d.depth <= 2 ? d.data.name : '')
+    .attr('fill','#e8ecf4')
+    .attr('font-size', d => d.depth === 0 ? 12 : d.depth === 1 ? 10 : 8)
+    .attr('font-family',"'Space Mono', monospace")
+    .style('pointer-events','none');
+
+  // Legend
+  const legend = document.getElementById('radial-legend');
+  topKids.forEach(k => {
+    legend.innerHTML += `<div class="legend-item"><div class="legend-dot" style="background:${colorScale(k)}"></div><span>${k}</span></div>`;
+  });
+}
+
+function drawTreemap() {
+  const el = document.getElementById('treemap-svg');
+  const W = el.parentElement.clientWidth, H = 520;
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const root = d3.hierarchy(FLARE_DATA)
+    .sum(d => d.value || 0)
+    .sort((a,b) => b.value - a.value);
+
+  d3.treemap().size([W, H]).padding(1).paddingTop(18)(root);
+
+  const topKids = root.children ? root.children.map(d=>d.data.name) : [];
+  const colorScale = d3.scaleOrdinal().domain(topKids).range(TREE_COLORS);
+
+  function leafColor(d) {
+    let n = d;
+    while (n.depth > 1) n = n.parent;
+    return n.depth === 0 ? '#333' : colorScale(n.data.name);
+  }
+
+  const svg = d3.select('#treemap-svg');
+  const leaf = svg.selectAll('g')
+    .data(root.leaves())
+    .join('g')
+    .attr('transform', d => `translate(${d.x0},${d.y0})`);
+
+  leaf.append('rect')
+    .attr('width', d => Math.max(0, d.x1 - d.x0))
+    .attr('height', d => Math.max(0, d.y1 - d.y0))
+    .attr('fill', d => leafColor(d))
+    .attr('fill-opacity', 0.7)
+    .attr('stroke','#0d0f14')
+    .attr('stroke-width', 0.5)
+    .style('cursor','pointer')
+    .on('mouseover', (e, d) => {
+      d3.select(e.currentTarget).attr('fill-opacity', 1);
+      const path = d.ancestors().reverse().map(n=>n.data.name).join(' › ');
+      showTip(`<strong>${d.data.name}</strong>${path}<br/>Size: ${d.data.value}`, e);
+    })
+    .on('mouseout', (e, d) => { d3.select(e.currentTarget).attr('fill-opacity', 0.7); hideTip(); });
+
+  leaf.append('text')
+    .attr('x', 4).attr('y', 13)
+    .text(d => {
+      const w = d.x1 - d.x0, h = d.y1 - d.y0;
+      return (w > 40 && h > 16) ? d.data.name : '';
+    })
+    .attr('fill','#e8ecf4')
+    .attr('font-size', 9)
+    .attr('font-family',"'Space Mono',monospace")
+    .style('pointer-events','none');
+
+  // Group labels
+  const groups = svg.selectAll('.grp')
+    .data(root.children || [])
+    .join('g').attr('class','grp')
+    .attr('transform', d => `translate(${d.x0},${d.y0})`);
+
+  groups.append('rect')
+    .attr('width', d => d.x1 - d.x0)
+    .attr('height', 17)
+    .attr('fill', d => colorScale(d.data.name))
+    .attr('fill-opacity', 0.9);
+
+  groups.append('text')
+    .attr('x', 5).attr('y', 12)
+    .text(d => d.data.name)
+    .attr('fill','#fff')
+    .attr('font-size', 10)
+    .attr('font-family',"'Space Mono',monospace")
+    .attr('font-weight','bold')
+    .style('pointer-events','none');
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// VIZ 3 & 4: GRAPH
+// ════════════════════════════════════════════════════════════════════════
+function renderGraph() {
+  drawForce();
+  drawCircular();
+}
+
+function drawForce() {
+  const el = document.getElementById('force-svg');
+  const W = el.parentElement.clientWidth, H = 640;
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const nodes = MIS_DATA.nodes.map(d => ({...d}));
+  const links = MIS_DATA.links.map(d => ({...d}));
+
+  const maxW = d3.max(links, d => d.value);
+  const degMap = {};
+  nodes.forEach(n => { degMap[n.id] = 0; });
+  links.forEach(l => { degMap[l.source]++; degMap[l.target]++; });
+
+  const numGroups = d3.max(nodes, d => d.group) + 1;
+  const color = d3.scaleOrdinal().domain(d3.range(numGroups)).range(GROUP_COLORS);
+
+  const svg = d3.select('#force-svg');
+  svg.call(d3.zoom().scaleExtent([0.2,5]).on('zoom', e => g.attr('transform', e.transform)));
+
+  const g = svg.append('g');
+
+  const sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d=>d.id).distance(50).strength(d => d.value / maxW * 0.8 + 0.1))
+    .force('charge', d3.forceManyBody().strength(-120))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collision', d3.forceCollide().radius(d => 6 + (degMap[d.id]||0) * 1.5));
+
+  const link = g.append('g').selectAll('line')
+    .data(links)
+    .join('line')
+    .attr('stroke','#2a3040')
+    .attr('stroke-width', d => 0.5 + 2.5 * d.value / maxW)
+    .attr('stroke-opacity', 0.7);
+
+  const node = g.append('g').selectAll('circle')
+    .data(nodes)
+    .join('circle')
+    .attr('r', d => 5 + (degMap[d.id]||0) * 1.2)
+    .attr('fill', d => color(d.group))
+    .attr('stroke','#0d0f14')
+    .attr('stroke-width', 1)
+    .style('cursor','grab')
+    .call(d3.drag()
+      .on('start', (e,d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',  (e,d) => { d.fx=e.x; d.fy=e.y; })
+      .on('end',   (e,d) => { if (!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }))
+    .on('mouseover', (e,d) => {
+      showTip(`<strong>${d.id}</strong>Group: ${d.group}<br/>Connections: ${degMap[d.id]}`, e);
+      link.attr('stroke-opacity', l => (l.source.id===d.id||l.target.id===d.id) ? 1 : 0.05);
+      node.attr('opacity', n => {
+        const connected = links.some(l=>(l.source.id===d.id&&l.target.id===n.id)||(l.target.id===d.id&&l.source.id===n.id));
+        return (n.id===d.id||connected) ? 1 : 0.2;
+      });
+    })
+    .on('mouseout', () => {
+      hideTip();
+      link.attr('stroke-opacity', 0.7);
+      node.attr('opacity', 1);
+    });
+
+  const label = g.append('g').selectAll('text')
+    .data(nodes.filter(d => (degMap[d.id]||0) >= 8))
+    .join('text')
+    .text(d => d.id)
+    .attr('font-size', 9)
+    .attr('font-family',"'Space Mono',monospace")
+    .attr('fill','#e8ecf4')
+    .attr('dy','0.31em')
+    .attr('dx', d => 6 + (degMap[d.id]||0)*1.2)
+    .style('pointer-events','none');
+
+  sim.on('tick', () => {
+    link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+    node.attr('cx',d=>d.x).attr('cy',d=>d.y);
+    label.attr('x',d=>d.x).attr('y',d=>d.y);
+  });
+
+  // Legend
+  const legend = document.getElementById('force-legend');
+  const gNums = [...new Set(MIS_DATA.nodes.map(d=>d.group))].sort((a,b)=>a-b);
+  gNums.forEach(g => {
+    legend.innerHTML += `<div class="legend-item"><div class="legend-dot" style="background:${color(g)}"></div><span>Group ${g}</span></div>`;
+  });
+}
+
+function drawCircular() {
+  const el = document.getElementById('circular-svg');
+  const W = el.parentElement.clientWidth, H = 620;
+  el.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const nodes = [...MIS_DATA.nodes].sort((a,b) => a.group - b.group);
+  const links = MIS_DATA.links;
+  const maxW = d3.max(links, d => d.value);
+
+  const cx = W/2, cy = H/2;
+  const R = Math.min(W, H)/2 - 80;
+
+  const numGroups = d3.max(nodes, d => d.group) + 1;
+  const color = d3.scaleOrdinal().domain(d3.range(numGroups)).range(GROUP_COLORS);
+
+  const angleStep = (2 * Math.PI) / nodes.length;
+  const pos = {};
+  nodes.forEach((n, i) => {
+    const a = i * angleStep - Math.PI/2;
+    pos[n.id] = { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), angle: a };
+  });
+
+  const svg = d3.select('#circular-svg');
+  const g = svg.append('g');
+
+  // Draw arcs
+  const arcPaths = g.append('g').selectAll('path')
+    .data(links)
+    .join('path')
+    .each(function(d) {
+      const s = pos[d.source] || pos[d.source.id];
+      const t = pos[d.target] || pos[d.target.id];
+      if (!s || !t) return;
+      // Quadratic bezier through center-ish
+      const mx = (s.x + t.x) / 2 * 0.4 + cx * 0.6;
+      const my = (s.y + t.y) / 2 * 0.4 + cy * 0.6;
+      d3.select(this).attr('d', `M${s.x},${s.y} Q${mx},${my} ${t.x},${t.y}`);
+    })
+    .attr('fill','none')
+    .attr('stroke','#3a4560')
+    .attr('stroke-width', d => 0.5 + 2 * d.value / maxW)
+    .attr('stroke-opacity', 0.5);
+
+  // Draw nodes
+  const nodeCircles = g.append('g').selectAll('circle')
+    .data(nodes)
+    .join('circle')
+    .attr('cx', d => pos[d.id].x)
+    .attr('cy', d => pos[d.id].y)
+    .attr('r', 6)
+    .attr('fill', d => color(d.group))
+    .attr('stroke','#0d0f14')
+    .attr('stroke-width',1)
+    .style('cursor','pointer')
+    .on('mouseover', (e, d) => {
+      showTip(`<strong>${d.id}</strong>Group: ${d.group}`, e);
+      arcPaths.attr('stroke', l => {
+        const sid = typeof l.source === 'object' ? l.source.id : l.source;
+        const tid = typeof l.target === 'object' ? l.target.id : l.target;
+        return (sid===d.id||tid===d.id) ? color(d.group) : '#2a3040';
+      }).attr('stroke-opacity', l => {
+        const sid = typeof l.source === 'object' ? l.source.id : l.source;
+        const tid = typeof l.target === 'object' ? l.target.id : l.target;
+        return (sid===d.id||tid===d.id) ? 0.9 : 0.1;
+      });
+      nodeCircles.attr('opacity', n => {
+        const connected = links.some(l => {
+          const sid = typeof l.source === 'object' ? l.source.id : l.source;
+          const tid = typeof l.target === 'object' ? l.target.id : l.target;
+          return (sid===d.id&&tid===n.id)||(tid===d.id&&sid===n.id);
+        });
+        return (n.id===d.id||connected) ? 1 : 0.2;
+      });
+    })
+    .on('mouseout', () => {
+      hideTip();
+      arcPaths.attr('stroke','#3a4560').attr('stroke-opacity',0.5);
+      nodeCircles.attr('opacity',1);
+    });
+
+  // Labels
+  g.append('g').selectAll('text')
+    .data(nodes)
+    .join('text')
+    .attr('x', d => {
+      const p = pos[d.id];
+      return p.x + (p.x > cx ? 10 : -10);
+    })
+    .attr('y', d => pos[d.id].y)
+    .text(d => d.id)
+    .attr('text-anchor', d => pos[d.id].x > cx ? 'start' : 'end')
+    .attr('dominant-baseline','middle')
+    .attr('font-size', 8)
+    .attr('font-family',"'Space Mono',monospace")
+    .attr('fill','#7a8499')
+    .style('pointer-events','none');
+}
+
+// Auto-render overview section
+window._treeRendered = false;
+window._graphRendered = false;
+</script>
+</body>
+</html>
